@@ -13440,4 +13440,10 @@ simdi ayni kapsamli duzeltmeyle cozuldu.
   acilmazsa ya da adres yanlissa is KIRMIZI olur (eski surum her durumda yesil bitiyordu).
 - Canli test (24 Aralik, Claude'un ortamindan): uykudaki uygulama 27 sn'de uyandi; ikinci calisma "zaten uyanik";
   uydurma adreste cikis kodu 1; ekran goruntusunde giris ekrani acik.
-- KALAN (Bahri): (1) push, Actions'ta "Enable workflow", "Run workflow" ile deneme; (2) cron-job.org'da yeni is.
+- Neden DOGRULANDI (Actions listesi): zamanlanmis son calisma #582, 19 Aralik 23:59 -- son commit'ten 60 gun sonra durmus.
+- KURULDU (24 Aralik): #583 elle calistirildi, yesil (1 dk 23 sn). cron-job.org'da "Menu Muhendisi Uyandirma" isi:
+  `17 */4 * * *` (Europe/Istanbul), POST, Body {"ref":"main"}; test 204 No Content, kaydedildi.
+- Kimlik: fine-grained token `menu-muhendisi-cron` (yalniz menu-muhendisi deposu, yalniz Actions: Read and write, suresiz).
+  Token yalniz cron-job.org'daki Authorization basliginda durur; kodda, dosyada ya da sohbette ASLA yer almaz.
+- Not: once "TrendSurf Haber Izleme" isi cogaltildi ve `cron-job-tetikleyici` token'ina menu-muhendisi eklendi; test yine
+  403 verdi. O isin baska bir token kullandigi dusunuluyor (teyit edilmedi). Ayri token'la sorun cozuldu.
