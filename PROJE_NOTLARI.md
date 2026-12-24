@@ -145,7 +145,7 @@ olarak diğer mutfaklara uygulanmaz.
 | `uretim_algoritmasi.py` | Yıllık menü üretim motoru — anayasa madde 8/11/13 kural motoru (veri kaynağından bağımsız) |
 | `pages/5_Yillik_Menu.py` | Yıllık menü motoru UI (ilk sürüm) — Supabase'ten global tarifleri okuyup örnek haftalık menü üretir |
 | `wake_app.py` | Streamlit uyku sorunu için Playwright tabanlı uyandırma scripti (TrendSurf Optima'dan uyarlandı) |
-| `.github/workflows/uygulamayi_uyandir.yml` | `wake_app.py`'yi 3 saatte bir çalıştıran GitHub Actions workflow'u |
+| `.github/workflows/uygulamayi_uyandir.yml` | `wake_app.py`'yi çalıştıran GitHub Actions workflow'u (24 Aralık 2026'dan beri cron-job.org 4 saatte bir tetikler; `schedule` bilerek yok) |
 | `assets/favicon.png`, `logo.png`, `logo_icon.png`, `favicon.ico`, `apple-touch-icon.png` | Logo/favicon varlıkları (kaynak: kullanıcının `logo.png`'si, siyah arka plan şeffaflaştırıldı) |
 
 ## Oturum Geçmişi
@@ -13427,3 +13427,17 @@ simdi ayni kapsamli duzeltmeyle cozuldu.
   Dogrulama satirina has_table_privilege('authenticated', ...) = true kontrolu eklenir. Var olan bir tabloyu
   silip yeniden olusturan (drop + create) migration da yeni tablo sayilir, ayni kural gecerli. Yeni gorunum (view)
   icin de ayni grant'ler yazilir (181'deki security_invoker kurali da gecerli).
+
+### 24 Aralik 2026 — Uygulama uykuya dalmis: uyandirma isi cron-job.org'a tasiniyor
+- Bulgu (Bahri): uygulama "Zzzz" ekraninda. Uyandirma isi (wake_app.py + uygulamayi_uyandir.yml, 3 saatte bir GitHub
+  schedule) 2 Agustos'tan beri depoda VARDI, ama uygulama yine de uyudu.
+- Neden (buyuk olasilikla): GitHub, herkese acik depoda 60 gun hareket olmazsa zamanlanmis isleri otomatik kapatir
+  (GitHub dokumani). Son commit 20 Ekim 2026 -> 60 gun 19 Aralik'ta doldu. Kesin teyit: GitHub > Actions >
+  "Uygulamayi Uyandir" sayfasindaki "disabled" uyarisi (Bahri bakacak; Claude'un oturumundan Actions kayitlari okunamadi).
+- Cozum: workflow'dan schedule KALDIRILDI, sadece workflow_dispatch kaldi; tetikleme cron-job.org'dan (TrendSurf
+  Optima'daki send_email.yml / haber_izleme.yml ile ayni yontem). schedule olmayinca 60 gun kurali ise dokunmaz.
+- wake_app.py yenilendi (TrendSurf Almanya surumundeki betikten): uygulamanin gercekten acildigini kontrol eder,
+  acilmazsa ya da adres yanlissa is KIRMIZI olur (eski surum her durumda yesil bitiyordu).
+- Canli test (24 Aralik, Claude'un ortamindan): uykudaki uygulama 27 sn'de uyandi; ikinci calisma "zaten uyanik";
+  uydurma adreste cikis kodu 1; ekran goruntusunde giris ekrani acik.
+- KALAN (Bahri): (1) push, Actions'ta "Enable workflow", "Run workflow" ile deneme; (2) cron-job.org'da yeni is.

@@ -1,16 +1,23 @@
 name: Uygulamayi Uyandir
 
+# Tetikleme: cron-job.org (4 saatte bir) -> GitHub API workflow_dispatch.
+#   POST https://api.github.com/repos/cbguler/menu-muhendisi/actions/workflows/uygulamayi_uyandir.yml/dispatches
+#   Body: {"ref":"main"}
+#
+# "schedule" BILEREK YOK (24 Aralik 2026): GitHub, herkese acik depoda 60 gun hareket olmazsa
+# zamanlanmis isleri otomatik kapatir ve kapali is disaridan da tetiklenemez. Uygulama bitmis,
+# commit seyrek; schedule eklenirse ayni sorun geri gelir. TrendSurf'teki send_email.yml ile ayni yapi.
 on:
-  schedule:
-    # TrendSurf Optima'daki risk azaltma deneyimine gore (asiri sik
-    # calistirma GitHub Actions'ta ust uste binme riski yaratmisti):
-    # her 3 saatte bir -- uyku esigi (12 saat) icin fazlasiyla yeterli.
-    - cron: "0 */3 * * *"
   workflow_dispatch: {}
+
+concurrency:
+  group: uygulamayi-uyandir
+  cancel-in-progress: false
 
 jobs:
   uyandir:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - name: Kodu indir
         uses: actions/checkout@v4
@@ -22,10 +29,10 @@ jobs:
 
       - name: Playwright kur
         run: |
-          pip install playwright
+          pip install --quiet playwright
           playwright install --with-deps chromium
 
       - name: Uygulamayi ziyaret et
         env:
-          STREAMLIT_APP_URL: https://menu-muhendisi.streamlit.app
+          STREAMLIT_APP_URL: https://menu-muhendisi.streamlit.app/
         run: python wake_app.py
