@@ -13447,3 +13447,21 @@ simdi ayni kapsamli duzeltmeyle cozuldu.
   Token yalniz cron-job.org'daki Authorization basliginda durur; kodda, dosyada ya da sohbette ASLA yer almaz.
 - Not: once "TrendSurf Haber Izleme" isi cogaltildi ve `cron-job-tetikleyici` token'ina menu-muhendisi eklendi; test yine
   403 verdi. O isin baska bir token kullandigi dusunuluyor (teyit edilmedi). Ayri token'la sorun cozuldu.
+
+### 26 Aralik 2026 — Giris: dogru sifreyle girilemiyordu (Bahri kilitlendi)
+- Belirti: "e-posta veya sifre hatali"; "Sifremi unuttum" kodu gelmiyor. Bahri sifresini Supabase SQL Editor'den yeniledi
+  (sifre_tutuyor = true), yine giremedi. Teknik detay: "You must provide either an email or phone number and a password".
+- KOK NEDEN: giris alanlari form disindaydi. Streamlit form disindaki text_input'u ancak alandan cikilinca (blur) sunucuya
+  gonderir; tarayicinin otomatik doldurdugu alanda blur olmaz, alan dolu gorunur ama sunucuya BOS gider. Yerelde birebir
+  uretildi (e-postayi tarayici doldurup sifreyi elle yazmak yetiyor). Enter ile giris de calismiyordu.
+- DUZELTME (app.py): giris, kayit, kod isteme ve sifre sifirlama alanlari st.form icinde + autocomplete ozellikleri.
+  Bu alanlar form disina CIKARILMAMALI. Alanlar yine bos gelirse "sifre hatali" degil, ne yapilacagini soyleyen uyari cikar.
+- giris_hatasi_mesaji(): "sifre hatali" sadece Supabase gercekten oyle derse yazilir; baglanti hatasi, dogrulanmamis
+  e-posta, istek siniri ayri mesaj.
+- "Kod gönderildi" yaniltici mesaji kaldirildi (gonderim basarisiz olsa da cikiyordu). Yeni metin: kayitliysa gelir, gelmezse
+  bir saat sonra dene. Sunucuya ulasilamazsa acikca soylenir. Kayitli e-posta bilgisi sizdirilmaz; hata kodu loga yazilir.
+- "Beni hatırla" isaretsizken basarili giristen sonra ekran giris sayfasinda kaliyordu: otomatik gecis eklendi.
+- Test: gercek app.py + yerel sahte giris sunucusu, tarayiciyla: 5 giris bicimi, gecis (beni hatirla acik/kapali), sayfa
+  yenileme, kod isteme, sifre sifirlama, kayit.
+- ACIK: kod e-postasi neden gelmedi teyit edilmedi (en olasi: Supabase'in kendi servisi saatte 2 mesaj). Sonraki adim:
+  Supabase Auth > SMTP ayarini menumuhendisi@gmail.com ile kurmak.

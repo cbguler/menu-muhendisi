@@ -147,6 +147,23 @@ def giris_yap(email: str, sifre: str):
     return supabase.auth.sign_in_with_password({"email": email, "password": sifre})
 
 
+def giris_hatasi_mesaji(e):
+    """26 Aralik 2026: eskiden HER hata "e-posta veya şifre hatalı" diye gosteriliyordu (baglanti hatasi,
+    istek siniri dahil). Simdi sadece Supabase gercekten oyle dediginde yaziliyor."""
+    kod = getattr(e, "code", None) or ""
+    metin = str(e).lower()
+    if kod == "invalid_credentials" or "invalid login credentials" in metin:
+        return "Giriş başarısız: e-posta veya şifre hatalı."
+    if kod == "email_not_confirmed" or "not confirmed" in metin:
+        return "E-posta adresin henüz doğrulanmamış. Kayıt sırasında gelen e-postadaki bağlantıya tıkla, sonra giriş yap."
+    if kod == "user_banned" or "banned" in metin:
+        return "Bu hesap durdurulmuş. İşletme sahibine ya da yöneticiye başvur."
+    if kod == "over_request_rate_limit" or "rate limit" in metin:
+        return "Kısa sürede çok fazla giriş denemesi yapıldı. Birkaç dakika bekleyip tekrar dene."
+    return ("Giriş yapılamadı, ama bu şifrenin yanlış olduğu anlamına gelmiyor: sunucu beklenmeyen bir cevap verdi "
+            "ya da ulaşılamadı. Birkaç dakika sonra tekrar dene; sürerse aşağıdaki teknik detayı yöneticiye bildir.")
+
+
 def hesap_olustur(email: str, sifre: str, isletme_adi: str):
     # isletme/kullanici/abonelik satirlari artik veritabani tetikleyicisiyle
     # (05_kullanici_kayit_tetikleyicisi.sql) otomatik olusuyor -- e-posta
@@ -340,17 +357,31 @@ if st.session_state.oturum is None:
             ["Giriş yap", "Hesap oluştur", "Şifremi unuttum"]
         )
 
+        # 26 Aralik 2026 DUZELTME (Bahri dogru sifreyle giremedi): alanlar form DISINDAYKEN Streamlit bir
+        # text_input'un degerini ancak alandan cikilinca (blur) sunucuya gonderir. Tarayicinin (Edge/Chrome)
+        # otomatik doldurdugu alanda blur olmaz -> sunucuya BOS gidiyor, ekranda dolu gorunuyordu ve hata
+        # "sifre hatali" diye cikiyordu. st.form icinde her degisiklik kaydedilir ve gonderimde hepsi birlikte
+        # gider; Enter ile giris de calisir. Bu alanlari form disina CIKARMA.
         with sekme_giris:
-            email = st.text_input("E-posta", key="giris_email")
-            sifre = st.text_input("Şifre", type="password", key="giris_sifre")
-            beni_hatirla = st.checkbox("Beni hatırla", value=True, key="beni_hatirla")
-            if st.button("Giriş yap", type="primary"):
+            with st.form("giris_formu", border=False):
+                email = st.text_input("E-posta", key="giris_email", autocomplete="username")
+                sifre = st.text_input("Şifre", type="password", key="giris_sifre", autocomplete="current-password")
+                beni_hatirla = st.checkbox("Beni hatırla", value=True, key="beni_hatirla")
+                giris_gonderildi = st.form_submit_button("Giriş yap", type="primary")
+            email = (email or "").strip()
+            if giris_gonderildi and not (email and sifre):
+                st.warning(
+                    "E-posta ya da şifre uygulamaya boş ulaştı. Alanları tarayıcı doldurduysa ikisini de silip "
+                    "elle yaz, sonra tekrar dene."
+                )
+            elif giris_gonderildi:
                 try:
                     sonuc = giris_yap(email, sifre)
                     st.session_state.oturum = sonuc.session
                     st.session_state["_giris_turu"] = "sifre"  # kullanim istatistigi (sql/183)
                     st.session_state["_beni_hatirla"] = bool(beni_hatirla)
                     st.session_state.pop("_giris_kaydedildi", None)
+                    st.success("Giriş başarılı, uygulama açılıyor...")
                     if beni_hatirla:
                         cerezler.set(
                             "refresh_token", _sifrele(sonuc.session.refresh_token),
@@ -398,17 +429,19 @@ if st.session_state.oturum is None:
                     # bu, Bahri'nin KENDI hesabinda basarisiz giris
                     # denemesinde GERCEK nedeni gizleyebilir. Simdi asagida
                     # gercek exception detayi da gosteriliyor (destek icin).
-                    st.error("Giriş başarısız: e-posta veya şifre hatalı.")
+                    st.error(giris_hatasi_mesaji(e))
                     with st.expander("Teknik detay (destek için)"):
                         st.code(f"{type(e).__name__}: {e}")
 
         with sekme_kayit:
-            yeni_email = st.text_input("E-posta", key="kayit_email")
-            yeni_sifre = st.text_input(
-                "Şifre (en az 8 karakter)", type="password", key="kayit_sifre"
-            )
-            isletme_adi = st.text_input("İşletme adı", key="kayit_isletme")
-            if st.button("Hesap oluştur", type="primary"):
+            with st.form("kayit_formu", border=False):
+                yeni_email = st.text_input("E-posta", key="kayit_email", autocomplete="email")
+                yeni_sifre = st.text_input(
+                    "Şifre (en az 8 karakter)", type="password", key="kayit_sifre", autocomplete="new-password"
+                )
+                isletme_adi = st.text_input("İşletme adı", key="kayit_isletme", autocomplete="organization")
+                kayit_gonderildi = st.form_submit_button("Hesap oluştur", type="primary")
+            if kayit_gonderildi:
                 yeni_email = (yeni_email or "").strip()
                 if not (yeni_email and yeni_sifre and isletme_adi.strip()):
                     st.warning("Lütfen tüm alanları doldur.")
@@ -468,38 +501,51 @@ if st.session_state.oturum is None:
                     "E-postana 6 haneli bir kod göndereceğiz -- o kodu bir "
                     "sonraki adımda gireceksin."
                 )
-                sifirlama_eposta = st.text_input("E-posta", key="sifirlama_eposta_girisi")
-                if st.button("Kod gönder"):
+                with st.form("sifirlama_eposta_formu", border=False):
+                    sifirlama_eposta = st.text_input("E-posta", key="sifirlama_eposta_girisi", autocomplete="email")
+                    kod_gonderildi = st.form_submit_button("Kod gönder")
+                if kod_gonderildi:
                     if not sifirlama_eposta.strip():
                         st.warning("E-posta gir.")
                     else:
+                        _baglanti_hatasi = None
                         try:
                             supabase.auth.reset_password_for_email(sifirlama_eposta.strip())
-                        except Exception:
-                            # NOT: hata olsa bile ayni genel mesaji gosteriyoruz --
-                            # Supabase'in kendisi de "bu e-posta kayitli mi"
-                            # bilgisini disari sizdirmiyor (user enumeration
-                            # koruması), biz de ayni prensibi koruyoruz.
-                            pass
-                        st.session_state.sifirlama_eposta = sifirlama_eposta.strip()
-                        st.session_state.sifirlama_asama = "kod_gir"
-                        st.rerun()
+                        except Exception as e:
+                            # Supabase'ten gelen cevaplar (gonderim siniri vb.) kullaniciya AYRICA soylenmez:
+                            # "bu e-posta kayitli mi" bilgisi sizabilir; bir sonraki ekran bu olasiliklari
+                            # zaten genel olarak anlatiyor. Loga e-postasiz yazilir. Sunucuya hic
+                            # ulasilamadiysa (26 Aralik 2026'ya kadar bu da "gönderildi" diye gorunuyordu) soylenir.
+                            print(f"[sifre_sifirlama] {type(e).__name__} {getattr(e, 'code', '') or ''}", flush=True)
+                            if not getattr(e, "code", None):
+                                _baglanti_hatasi = e
+                        if _baglanti_hatasi is not None:
+                            st.error("Sunucuya ulaşılamadı, kod gönderilmedi. Birkaç dakika sonra tekrar dene.")
+                        else:
+                            st.session_state.sifirlama_eposta = sifirlama_eposta.strip()
+                            st.session_state.sifirlama_asama = "kod_gir"
+                            st.rerun()
 
             elif st.session_state.sifirlama_asama == "kod_gir":
-                st.success(
-                    f"{st.session_state.sifirlama_eposta} adresine bir kod "
-                    "gönderildi (gelen kutunu ve spam klasörünü kontrol et)."
+                st.info(
+                    f"{st.session_state.sifirlama_eposta} için kod istendi. Bu adres kayıtlıysa kod birkaç dakika "
+                    "içinde gelir; spam klasörüne de bak. Gelmezse kısa sürede çok fazla kod istenmiş olabilir: "
+                    "tekrar tekrar isteme, bir saat sonra yeniden dene."
                 )
-                kod = st.text_input("6 haneli kod", key="sifirlama_kod")
-                sifirlama_yeni_sifre = st.text_input(
-                    "Yeni şifre (en az 8 karakter)", type="password", key="sifirlama_yeni_sifre"
-                )
-                sifirlama_yeni_sifre_tekrar = st.text_input(
-                    "Yeni şifre (tekrar)", type="password", key="sifirlama_yeni_sifre_tekrar"
-                )
-                c1, c2 = st.columns(2)
+                with st.form("sifirlama_kod_formu", border=False):
+                    kod = st.text_input("6 haneli kod", key="sifirlama_kod", autocomplete="one-time-code")
+                    sifirlama_yeni_sifre = st.text_input(
+                        "Yeni şifre (en az 8 karakter)", type="password", key="sifirlama_yeni_sifre",
+                        autocomplete="new-password",
+                    )
+                    sifirlama_yeni_sifre_tekrar = st.text_input(
+                        "Yeni şifre (tekrar)", type="password", key="sifirlama_yeni_sifre_tekrar",
+                        autocomplete="new-password",
+                    )
+                    sifre_sifirla_gonderildi = st.form_submit_button("Şifreyi sıfırla", type="primary")
+                c1, c2 = st.columns([2, 1])
                 with c1:
-                    if st.button("Şifreyi sıfırla", type="primary"):
+                    if sifre_sifirla_gonderildi:
                         if not kod.strip():
                             st.warning("Kodu gir.")
                         elif len(sifirlama_yeni_sifre) < 8:
@@ -527,6 +573,21 @@ if st.session_state.oturum is None:
                     if st.button("Farklı e-posta ile tekrar dene"):
                         st.session_state.sifirlama_asama = "eposta_gir"
                         st.rerun()
+
+    # 26 Aralik 2026 DUZELTME: basarili giristen sonra uygulamaya gecisi cerez bileseninin kendi rerun'una
+    # birakmistik (YUZ KIRK IKINCI DUZELTME). "Beni hatırla" isaretsizken cerez yazilmadigi icin o rerun hic
+    # gelmiyor, oturum acildigi halde ekran giris sayfasinda kaliyordu. Bu calisma yine DOGAL SEKILDE bitiyor
+    # (cerez yazimi yarida kesilmiyor), ardindan kucuk bir zamanlayici sayfayi bir kez yeniliyor.
+    if st.session_state.oturum is not None:
+        st.session_state["_giris_gecis_sayaci"] = 0
+
+        @st.fragment(run_every=1)
+        def _giristen_uygulamaya_gec():
+            st.session_state["_giris_gecis_sayaci"] = st.session_state.get("_giris_gecis_sayaci", 0) + 1
+            if st.session_state["_giris_gecis_sayaci"] >= 2:
+                st.rerun()
+
+        _giristen_uygulamaya_gec()
 
     _navigasyon_sidebar_gizle()
     st.stop()
