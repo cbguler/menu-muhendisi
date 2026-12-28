@@ -164,6 +164,29 @@ def giris_hatasi_mesaji(e):
             "ya da ulaşılamadı. Birkaç dakika sonra tekrar dene; sürerse aşağıdaki teknik detayı yöneticiye bildir.")
 
 
+def sifirlama_hatasi_mesaji(e, kod_onayli):
+    """28 Aralik 2026: eskiden her hata "Kod doğrulanamadı: <ingilizce ham hata>" idi; kod dogru olup yeni
+    sifre reddedildiginde de oyle yaziyordu."""
+    kod = getattr(e, "code", None) or ""
+    metin = str(e).lower()
+    if type(e).__name__ == "AuthSessionMissingError":
+        return "İşlem zaman aşımına uğradı. \"Yeni kod iste\" düğmesiyle baştan başla."
+    if kod in ("over_request_rate_limit", "over_email_send_rate_limit") or "rate limit" in metin:
+        return "Kısa sürede çok fazla deneme yapıldı. Birkaç dakika bekleyip tekrar dene."
+    if not kod_onayli:
+        if kod in ("otp_expired", "validation_failed") or "expired" in metin or "invalid" in metin:
+            return ("Kod hatalı ya da süresi dolmuş. En son gelen e-postadaki kodu yazdığından emin ol; "
+                    "olmazsa \"Yeni kod iste\" düğmesine bas.")
+        return "Kod şu anda doğrulanamadı: sunucuya ulaşılamadı ya da beklenmeyen bir cevap geldi. Biraz sonra tekrar dene."
+    if kod == "same_password" or "different from the old" in metin:
+        neden = "Yeni şifre eskisiyle aynı olamaz. Farklı bir şifre yaz."
+    elif kod == "weak_password" or "weak" in metin or "at least" in metin:
+        neden = "Şifre yeterince güçlü değil. En az 8 karakter olsun; harf ve rakamı birlikte kullan."
+    else:
+        neden = "Şifre şu anda değiştirilemedi. Biraz sonra tekrar dene."
+    return neden + " Kodun doğrulandı, yeniden girmen gerekmez."
+
+
 def hesap_olustur(email: str, sifre: str, isletme_adi: str):
     # isletme/kullanici/abonelik satirlari artik veritabani tetikleyicisiyle
     # (05_kullanici_kayit_tetikleyicisi.sql) otomatik olusuyor -- e-posta
@@ -484,8 +507,8 @@ if st.session_state.oturum is None:
         # tarafinda calisan bir uygulama) bunu OKUYAMAZ bile, ozel bir
         # JS koprusu gerekir.
         #
-        # Bunun yerine, Supabase'in AYNI E-POSTADA gonderdigi 6 haneli
-        # KODU (email sablonundaki {{ .Token }}) kullaniciya elle
+        # Bunun yerine, Supabase'in AYNI E-POSTADA gonderdigi KODU
+        # (email sablonundaki {{ .Token }}) kullaniciya elle
         # girdirip dogrudan supabase.auth.verify_otp(type="recovery")
         # ile dogruluyoruz -- bu, link/redirect/fragment sorunlarinin
         # HICBIRINE takilmiyor (resmi, dokumante edilmis bir Supabase
@@ -498,8 +521,7 @@ if st.session_state.oturum is None:
 
             if st.session_state.sifirlama_asama == "eposta_gir":
                 st.caption(
-                    "E-postana 6 haneli bir kod göndereceğiz -- o kodu bir "
-                    "sonraki adımda gireceksin."
+                    "E-postana bir kod göndereceğiz; o kodu bir sonraki adımda gireceksin."
                 )
                 with st.form("sifirlama_eposta_formu", border=False):
                     sifirlama_eposta = st.text_input("E-posta", key="sifirlama_eposta_girisi", autocomplete="email")
@@ -524,6 +546,7 @@ if st.session_state.oturum is None:
                         else:
                             st.session_state.sifirlama_eposta = sifirlama_eposta.strip()
                             st.session_state.sifirlama_asama = "kod_gir"
+                            st.session_state["_sifirlama_kod_onayli"] = False
                             st.rerun()
 
             elif st.session_state.sifirlama_asama == "kod_gir":
@@ -533,7 +556,7 @@ if st.session_state.oturum is None:
                     "tekrar tekrar isteme, bir saat sonra yeniden dene."
                 )
                 with st.form("sifirlama_kod_formu", border=False):
-                    kod = st.text_input("6 haneli kod", key="sifirlama_kod", autocomplete="one-time-code")
+                    kod = st.text_input("E-postadaki kod", key="sifirlama_kod", autocomplete="one-time-code")
                     sifirlama_yeni_sifre = st.text_input(
                         "Yeni şifre (en az 8 karakter)", type="password", key="sifirlama_yeni_sifre",
                         autocomplete="new-password",
@@ -546,31 +569,43 @@ if st.session_state.oturum is None:
                 c1, c2 = st.columns([2, 1])
                 with c1:
                     if sifre_sifirla_gonderildi:
-                        if not kod.strip():
-                            st.warning("Kodu gir.")
+                        # Kod uzunlugu Supabase ayarindan gelir (su an 8 hane), burada sabit sayi YAZILMAZ.
+                        kod = "".join(c for c in kod if c.isdigit())
+                        # Kod tek kullanimlik: dogrulandiktan sonra sifre reddedilirse (ornegin eskisiyle ayni)
+                        # ikinci denemede kod tekrar SORULMAZ, yalnizca yeni sifre gonderilir.
+                        _kod_onayli = st.session_state.get("_sifirlama_kod_onayli", False)
+                        if not kod and not _kod_onayli:
+                            st.warning("E-postadaki kodu gir.")
                         elif len(sifirlama_yeni_sifre) < 8:
                             st.warning("Şifre en az 8 karakter olmalı.")
                         elif sifirlama_yeni_sifre != sifirlama_yeni_sifre_tekrar:
                             st.warning("Şifreler eşleşmiyor.")
                         else:
                             try:
-                                supabase.auth.verify_otp({
-                                    "email": st.session_state.sifirlama_eposta,
-                                    "token": kod.strip(),
-                                    "type": "recovery",
-                                })
+                                if not _kod_onayli:
+                                    supabase.auth.verify_otp({
+                                        "email": st.session_state.sifirlama_eposta,
+                                        "token": kod,
+                                        "type": "recovery",
+                                    })
+                                    st.session_state["_sifirlama_kod_onayli"] = True
                                 supabase.auth.update_user({"password": sifirlama_yeni_sifre})
                                 supabase.auth.sign_out()
                                 st.session_state.sifirlama_asama = None
                                 st.session_state.sifirlama_eposta = None
+                                st.session_state["_sifirlama_kod_onayli"] = False
                                 st.success(
                                     "Şifren değiştirildi. Şimdi \"Giriş yap\" "
                                     "sekmesinden yeni şifrenle giriş yapabilirsin."
                                 )
                             except Exception as e:
-                                st.error(f"Kod doğrulanamadı: {e}")
+                                if type(e).__name__ == "AuthSessionMissingError":
+                                    st.session_state["_sifirlama_kod_onayli"] = False
+                                st.error(sifirlama_hatasi_mesaji(e, st.session_state.get("_sifirlama_kod_onayli", False)))
+                                with st.expander("Teknik detay (destek için)"):
+                                    st.code(f"{type(e).__name__}: {getattr(e, 'code', '') or ''} {e}")
                 with c2:
-                    if st.button("Farklı e-posta ile tekrar dene"):
+                    if st.button("Yeni kod iste"):
                         st.session_state.sifirlama_asama = "eposta_gir"
                         st.rerun()
 

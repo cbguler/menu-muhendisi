@@ -13465,3 +13465,19 @@ simdi ayni kapsamli duzeltmeyle cozuldu.
   yenileme, kod isteme, sifre sifirlama, kayit.
 - ACIK: kod e-postasi neden gelmedi teyit edilmedi (en olasi: Supabase'in kendi servisi saatte 2 mesaj). Sonraki adim:
   Supabase Auth > SMTP ayarini menumuhendisi@gmail.com ile kurmak.
+
+### 28 Aralik 2026 — Sifre sifirlama kodu artik geliyor: kendi SMTP + Turkce sablon
+- 26 Aralik'taki ACIK kapandi. Supabase > Authentication > Emails > SMTP Settings: smtp.gmail.com, port 465, gonderen ve
+  kullanici adi GECICI olarak bahriguler@gmail.com (uygulama sifresiyle). Sifre yalniz Supabase'de durur.
+- Neden menumuhendisi@gmail.com degil: hesapta 2 Adimli Dogrulama kapali, bu yuzden uygulama sifresi alinamiyor (Gmail 535
+  hatasi buyuk olasilikla bundan). Google 2 Adimli Dogrulama'yi acmayi hassas islem sayip "Kimliginiz dogrulanamadi" dedi;
+  belgesine gore engel 7 gun surer. YAPILACAK (4 Ocak 2027'den sonra): 2 Adimli Dogrulama ac, uygulama sifresi al, SMTP'de
+  Sender email + Username + Password alanlarinin UCUNU birden degistir (Username eski kalirsa e-posta gitmez, yasandi).
+- "Reset password" sablonu Turkce ve yalniz KODLU ({{ .Token }}); baglanti kaldirildi (uygulama baglantiyi okuyamaz).
+  Sablon kaydedildikten hemen sonra eski sablon geldi (17:09), 17:33'te yenisi geldi: Supabase sablonu onbellekte tutuyor.
+- Kod 8 HANELI geliyor (Supabase ayari), uygulamada "6 haneli" yaziyordu: metin "E-postadaki kod" oldu, kodda sabit hane
+  sayisi yazilmaz; bosluklu yapistirma da kabul edilir.
+- app.py sifirlama_hatasi_mesaji(): Ingilizce ham hata yerine Turkce mesaj. Kod tek kullanimlik oldugu icin, kod dogrulanip
+  yeni sifre reddedilirse (eskisiyle ayni / zayif) kod tekrar sorulmaz. Eskiden bu durumda "Kod dogrulanamadi" yaziyordu.
+- Test: gercek app.py + yerel sahte giris sunucusu, tarayiciyla: bos kod, yanlis kod, ayni sifre, zayif sifre, basarili degisim.
+- ACIK: gercek kodla sifre degisimi canlida denenecek. "Confirm sign up" ve "Change email address" sablonlari hala Ingilizce.
