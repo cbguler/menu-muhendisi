@@ -710,32 +710,65 @@ if yetki("porsiyon_profilleri") >= 2:
 # Hesap bilgileri: e-posta / sifre degistirme (12 Agustos 2026 eklendi).
 # supabase.auth.update_user() -- Supabase'in resmi, dokumante edilmis
 # yontemi, gecerli oturumun kendi e-posta/sifresini degistirir.
-# E-POSTA DEGISIKLIGI ICIN ONEMLI NOT: Supabase varsayilan olarak YENI
-# adrese bir dogrulama baglantisi gonderir -- degisiklik o baglantiya
-# tiklanana kadar TAMAMLANMAZ. Bu, kodun bir eksigi degil, Supabase'in
-# kendi guvenlik davranisi -- kullaniciya arayuzde acikca belirtiliyor.
+# E-POSTA DEGISIKLIGI ICIN ONEMLI NOT: Supabase'de "Secure email change" ACIK
+# (Bahri teyit etti, 28 Aralik 2026): onay baglantisi HEM eski HEM yeni adrese
+# gider, IKISINE de tiklanana kadar degisiklik TAMAMLANMAZ. O ayar kapatilirsa
+# asagidaki metinler de degismeli (o zaman yalniz yeni adrese gider).
 # ---------------------------------------------------------------------
+
+
+def _hesap_hatasi_mesaji(e, eposta_mi):
+    """Supabase'in Ingilizce hatasi yerine Turkce aciklama (28 Aralik 2026)."""
+    kod = getattr(e, "code", None) or ""
+    metin = str(e).lower()
+    if "rate_limit" in kod or "rate limit" in metin:
+        return "Kısa sürede çok fazla istek yapıldı. Bir süre bekleyip tekrar dene."
+    if type(e).__name__ == "AuthSessionMissingError" or kod in ("session_not_found", "session_expired", "bad_jwt"):
+        return "Oturumunun süresi dolmuş. Çıkış yapıp yeniden giriş yap, sonra tekrar dene."
+    if eposta_mi:
+        if kod in ("email_exists", "user_already_exists") or "already been registered" in metin:
+            return "Bu e-posta adresi başka bir hesapta kullanılıyor."
+        if kod in ("email_address_invalid", "validation_failed") or "invalid" in metin:
+            return "E-posta adresi geçersiz görünüyor. Yazımını kontrol edip tekrar dene."
+        return "E-posta değiştirme isteği tamamlanamadı. Biraz sonra tekrar dene."
+    if kod == "same_password" or "different from the old" in metin:
+        return "Yeni şifre eskisiyle aynı olamaz. Farklı bir şifre yaz."
+    if kod == "weak_password" or "weak" in metin or "at least" in metin:
+        return "Şifre yeterince güçlü değil. En az 8 karakter olsun; harf ve rakamı birlikte kullan."
+    if kod == "reauthentication_needed":
+        return "Güvenlik için yeniden giriş yapman gerekiyor. Çıkış yapıp giriş yap, sonra tekrar dene."
+    return "Şifre değiştirilemedi. Biraz sonra tekrar dene."
+
+
+def _hesap_hatasi_goster(e, eposta_mi):
+    st.error(_hesap_hatasi_mesaji(e, eposta_mi))
+    with st.expander("Teknik detay (destek için)"):
+        st.code(f"{type(e).__name__}: {getattr(e, 'code', '') or ''} {e}")
+
+
 st.subheader("Hesap Bilgileri")
 
 if not _personel_mi:  # personelin giris e-postasi patronun kaydiyla ayni kalmali
     with st.form("eposta_degistir_formu"):
         st.caption(
-            "E-posta değiştirmek, yeni adrese bir doğrulama bağlantısı gönderir "
-            "-- değişiklik o bağlantıya tıklanana kadar tamamlanmaz."
+            "Onay e-postası hem şimdiki hem yeni adresine gider. Değişiklik, iki e-postadaki "
+            "düğmeye de basınca tamamlanır; o zamana kadar şimdiki adresinle giriş yaparsın."
         )
         yeni_eposta = st.text_input("Yeni e-posta")
         if st.form_submit_button("E-postayı değiştir"):
             if not yeni_eposta.strip():
                 st.error("E-posta boş olamaz.")
+            elif "@" not in yeni_eposta or "." not in yeni_eposta.strip().split("@")[-1]:
+                st.error("E-posta adresi geçersiz görünüyor. Yazımını kontrol et.")
             else:
                 try:
                     supabase.auth.update_user({"email": yeni_eposta.strip()})
                     st.success(
-                        f"Doğrulama bağlantısı {yeni_eposta.strip()} adresine gönderildi. "
-                        "Bağlantıya tıklayana kadar giriş e-postan değişmez."
+                        f"Onay e-postası hem şimdiki adresine hem {yeni_eposta.strip()} adresine gönderildi. "
+                        "İkisindeki düğmeye de basana kadar giriş e-postan değişmez. Gelmezse spam klasörüne bak."
                     )
                 except Exception as e:
-                    st.error(f"E-posta değiştirilemedi: {e}")
+                    _hesap_hatasi_goster(e, True)
 
 with st.form("sifre_degistir_formu"):
     yeni_sifre = st.text_input("Yeni şifre (en az 8 karakter)", type="password")
@@ -750,7 +783,7 @@ with st.form("sifre_degistir_formu"):
                 supabase.auth.update_user({"password": yeni_sifre})
                 st.success("Şifren değiştirildi.")
             except Exception as e:
-                st.error(f"Şifre değiştirilemedi: {e}")
+                _hesap_hatasi_goster(e, False)
 
 st.divider()
 

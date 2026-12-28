@@ -13480,4 +13480,10 @@ simdi ayni kapsamli duzeltmeyle cozuldu.
 - app.py sifirlama_hatasi_mesaji(): Ingilizce ham hata yerine Turkce mesaj. Kod tek kullanimlik oldugu icin, kod dogrulanip
   yeni sifre reddedilirse (eskisiyle ayni / zayif) kod tekrar sorulmaz. Eskiden bu durumda "Kod dogrulanamadi" yaziyordu.
 - Test: gercek app.py + yerel sahte giris sunucusu, tarayiciyla: bos kod, yanlis kod, ayni sifre, zayif sifre, basarili degisim.
-- ACIK: gercek kodla sifre degisimi canlida denenecek. "Confirm sign up" ve "Change email address" sablonlari hala Ingilizce.
+- CANLI TEYIT (Bahri, 28 Aralik 17:44): gercek kodla sifre degisti, yeni sifreyle giris yapildi.
+- "Confirm sign up" ve "Change email address" sablonlari da Turkce (bu ikisi BAGLANTILI kalir: {{ .ConfirmationURL }}).
+  Birincisinin kaydedildigi ekran goruntusuyle goruldu; ikincisinin metni verildi, kaydedildigi teyit edilmedi.
+  Site URL = https://menu-muhendisi.streamlit.app (teyit edildi; Agustos'taki localhost sorunu kapandi).
+- "Secure email change" ACIK: e-posta degisikliginde onay hem eski hem yeni adrese gider, ikisi de onaylanmali. Abonelik
+  sayfasi "yalniz yeni adrese" diyordu, duzeltildi. Ayni bolumdeki Ingilizce ham hatalar Turkcelesti (_hesap_hatasi_mesaji).
+- ACIK: kayit onayi ve e-posta degistirme e-postalari gercek gonderimle denenmedi (deneme kaydi veritabaninda isletme acar).
