@@ -13,6 +13,7 @@ import io
 import os
 import re
 
+import besin_ozet as B
 import ev_menu as E
 
 _FONT_KLASORU = "assets/fonts"
@@ -49,7 +50,7 @@ def _metin(s):
 
 
 def ev_menu_pdf_olustur(isletme_adi, tarihler, sonuc, porsiyon, malzeme_adlari, tarif_malzemeleri,
-                        tarif_talimatlari, baslangic_stok, temel_idler=()):
+                        tarif_talimatlari, baslangic_stok, temel_idler=(), besin_detay=None):
     """
     isletme_adi: sayfa basligi (isletmenin tam adi)
     tarihler: [datetime.date, ...] menunun gunleri
@@ -60,6 +61,7 @@ def ev_menu_pdf_olustur(isletme_adi, tarihler, sonuc, porsiyon, malzeme_adlari, 
     tarif_talimatlari: {tarif_adi: hazirlanis metni ya da None}
     baslangic_stok: {malzeme_id: gram}
     temel_idler: "evde var" kabul edilen temel malzemeler (tarifte "(evde var)" notu icin)
+    besin_detay: {tarif_adi: 1 kisilik besin degerleri + alerjenler} (besin_ozet.py); yoksa besin yazilmaz.
     Donus: PDF bayt.
     """
     from reportlab.lib import colors
@@ -86,7 +88,10 @@ def ev_menu_pdf_olustur(isletme_adi, tarihler, sonuc, porsiyon, malzeme_adlari, 
     s_normal = ParagraphStyle("n", parent=ss["Normal"], fontName=fn, fontSize=9.5, leading=12.5)
     s_kucuk = ParagraphStyle("k", parent=s_normal, fontSize=8.5, leading=11)
     s_gri = ParagraphStyle("g", parent=s_kucuk, textColor=colors.grey)
-    s_hucre = ParagraphStyle("h", parent=s_normal, fontSize=9, leading=11.5)
+    s_hucre = ParagraphStyle("h", parent=s_normal, fontSize=8.5, leading=10.5)
+    s_besin = ParagraphStyle("besin", parent=s_normal, fontSize=6.3, leading=7.6, textColor=colors.HexColor("#2C5F8A"))
+    s_alerjen = ParagraphStyle("alerjen", parent=s_besin, textColor=colors.HexColor("#C0392B"))
+    s_stok = ParagraphStyle("stok", parent=s_besin, textColor=colors.grey)
     s_baslik_hucre = ParagraphStyle("hb", parent=s_hucre, fontName=fk, textColor=colors.white)
 
     def tablo(satirlar, genislikler, baslik_var=True):
@@ -95,7 +100,7 @@ def ev_menu_pdf_olustur(isletme_adi, tarihler, sonuc, porsiyon, malzeme_adlari, 
             ("FONTNAME", (0, 0), (-1, -1), fn),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#B8D8CC")),
-            ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ("TOPPADDING", (0, 0), (-1, -1), 1.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
         ]
         if baslik_var:
             stil.append(("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(_YESIL)))
@@ -123,22 +128,40 @@ def ev_menu_pdf_olustur(isletme_adi, tarihler, sonuc, porsiyon, malzeme_adlari, 
         for o in ogun_adlari:
             og = gun["ogunler"].get(o) or {}
             satir_metni = "<br/>".join(_metin(t) for t in og.get("tarifler", []))
+            hucre = [Paragraph(satir_metni, s_hucre)]
+            t = B.toplam(og.get("tarifler", []), besin_detay or {})
+            if t:
+                besin = f"<b>{_metin(B.temel_metin(t))}</b>"
+                for baslik, grup in (("Diğer", B.DIGER), ("Vit", B.VITAMIN), ("Min", B.MINERAL)):
+                    if B.grup_metni(grup, t):
+                        besin += f"<br/>{baslik}: {_metin(B.grup_metni(grup, t))}"
+                hucre.append(Paragraph(besin, s_besin))
+                hucre.append(Paragraph(f"Alerjen: {_metin(B.alerjen_metni(t))}", s_alerjen))
             if og.get("stoktan_yuzde") is not None:
-                satir_metni += f"<br/><font size=7.5 color='grey'>Evdeki malzemeden: %{og['stoktan_yuzde']:.0f}</font>"
-            hucreler.append(Paragraph(satir_metni, s_hucre))
+                hucre.append(Paragraph(f"Evdeki malzemeden: %{og['stoktan_yuzde']:.0f}", s_stok))
+            hucreler.append(hucre)
         satirlar.append(hucreler)
-    gun_g = 3.0 * cm
+    gun_g = 2.6 * cm
     akis.append(tablo(satirlar, [gun_g] + [(genislik - gun_g) / max(1, len(ogun_adlari))] * len(ogun_adlari)))
 
-    # 2) Alman gerekenler
+    if besin_detay:
+        akis.append(Spacer(1, 4))
+        akis.append(Paragraph("Besin değerleri 1 kişi içindir ve tariflerdeki malzemelerden hesaplanır; verisi eksik "
+                              "malzemeler toplamı olduğundan düşük gösterebilir. Gİ: glisemik indeks.", s_gri))
+
+    # 2) Alman gerekenler (29 Aralik 2026: iki blok yan yana, sayfa kaybi yarilandi)
     akis.append(Spacer(1, 10))
     akis.append(Paragraph("Alman gerekenler", s_bolum))
     if sonuc["eksik"]:
-        satirlar = [[H("Malzeme"), H("Gereken"), H("Önerilen alım"), H("Alındı")]]
-        for mid, g in sorted(sonuc["eksik"].items(), key=lambda x: E.tr_sirala_anahtari(malzeme_adlari.get(x[0], "?"))):
-            satirlar.append([P(malzeme_adlari.get(mid, "?")), P(E.gram_yazisi(g)),
-                             P(E.gram_yazisi(E.pratik_miktar(g))), P("[  ]")])
-        akis.append(tablo(satirlar, [genislik * 0.46, genislik * 0.18, genislik * 0.2, genislik * 0.16]))
+        kalemler = [[P("[  ] " + malzeme_adlari.get(mid, "?")), P(E.gram_yazisi(g)), P(E.gram_yazisi(E.pratik_miktar(g)))]
+                    for mid, g in sorted(sonuc["eksik"].items(),
+                                         key=lambda x: E.tr_sirala_anahtari(malzeme_adlari.get(x[0], "?")))]
+        n = (len(kalemler) + 1) // 2
+        basliklar = [H("Malzeme"), H("Gereken"), H("Alım")]
+        satirlar = [basliklar + basliklar] + [
+            kalemler[i] + (kalemler[n + i] if n + i < len(kalemler) else ["", "", ""]) for i in range(n)
+        ]
+        akis.append(tablo(satirlar, [genislik * x for x in (0.27, 0.12, 0.11)] * 2))
         akis.append(Spacer(1, 4))
         akis.append(Paragraph(
             "Temel malzemeler (evde var kabul edilenler) listede yok. Miktarlar tarif gramlarıdır; soyma/ayıklama "

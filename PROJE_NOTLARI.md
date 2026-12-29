@@ -13482,8 +13482,23 @@ simdi ayni kapsamli duzeltmeyle cozuldu.
 - Test: gercek app.py + yerel sahte giris sunucusu, tarayiciyla: bos kod, yanlis kod, ayni sifre, zayif sifre, basarili degisim.
 - CANLI TEYIT (Bahri, 28 Aralik 17:44): gercek kodla sifre degisti, yeni sifreyle giris yapildi.
 - "Confirm sign up" ve "Change email address" sablonlari da Turkce (bu ikisi BAGLANTILI kalir: {{ .ConfirmationURL }}).
-  Birincisinin kaydedildigi ekran goruntusuyle goruldu; ikincisinin metni verildi, kaydedildigi teyit edilmedi.
+  Ikisinin de kaydedildigi teyit edildi (Bahri, 28 Aralik).
   Site URL = https://menu-muhendisi.streamlit.app (teyit edildi; Agustos'taki localhost sorunu kapandi).
 - "Secure email change" ACIK: e-posta degisikliginde onay hem eski hem yeni adrese gider, ikisi de onaylanmali. Abonelik
   sayfasi "yalniz yeni adrese" diyordu, duzeltildi. Ayni bolumdeki Ingilizce ham hatalar Turkcelesti (_hesap_hatasi_mesaji).
 - ACIK: kayit onayi ve e-posta degistirme e-postalari gercek gonderimle denenmedi (deneme kaydi veritabaninda isletme acar).
+
+### 29 Aralik 2026 — Evdekilerle Menu e-postasi: calisiyor, sikistirildi, besin degerleri + alerjenler eklendi
+- Streamlit Secrets'a SMTP_KULLANICI / SMTP_SIFRE eklendi (GECICI bahriguler@gmail.com, ayri uygulama sifresi); "E-postama
+  gonder" canlida calisti (Bahri, 17:51). 4 Ocak'tan sonra Supabase SMTP ile birlikte menumuhendisi@gmail.com'a cevrilecek.
+- Bahri: "cok fazla bosluk, 3 sayfaya yayilmis, az bilgi, ticari taraftaki besin degerleri yok". Yapilan (eposta.py): gun basina
+  tek satir (Ogle | Aksam yan yana), alisveris listesi iki blok, dar hucre; ayni menu 2 sayfaya iniyor. Font her hucrede acik
+  yazilir (Outlook tabloda govde fontunu yok sayiyor).
+- Yeni besin_ozet.py: ogun/gun toplami, kurallar 0_Yillik_Menu._ogun_toplami ile ayni (3000 rastgele ogunde fark 0). Veri
+  kaynagi ayni (malzemeler + malzeme_alerjen), degerler 1 kisi icin.
+- E-posta: ogun altinda kalori/protein/yag/karb/Gi + alerjen; gunluk tablo (+ lif, seker, doymus yag, sodyum); vitamin ve
+  mineral gunluk ortalamasi; evdekilerden kullanilacaklar. PDF: ogun altinda 32 ogenin tumu + alerjen, liste iki blok.
+  Ekran: ogun altinda ozet + "Gunluk besin degerleri" acilir tablosu.
+- Test: Bahri'nin e-postasindaki menu/liste ile gorunum (besin degerleri sahte), sayfanin tamami sahte veritabaniyla
+  (menu, PDF, e-posta hatasiz). Gercek besin degerleriyle canlida gorulmedi.
+- ACIK: maliyet bu sayfada yok (karar Bahri'nin). Katalogda "ÜzÜM PEKMEZİ" adinda kucuk z var (duzeltme SQL'i yazilmadi).

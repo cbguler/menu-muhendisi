@@ -24,6 +24,7 @@ import streamlit as st
 from besin_sabitleri import TUM_BESIN_ALANLARI, BESIN_ETIKET, BESIN_ARALIK, kanonik_sirala
 from db import get_supabase, oturumu_uygula
 import ai_okuma as A
+import besin_ozet as B
 import eposta
 import ev_menu as E
 import ev_menu_pdf
@@ -200,6 +201,17 @@ def _katalog_getir(imza="", surum=195):
     return _sayfalayarak_getir(
         lambda: supabase.table("malzemeler").select("id, ad, diger_adlar, yogunluk, mevsim, bozulma_suresi").order("ad")
     )
+
+
+@st.cache_data(ttl=3600)
+def _alerjenler_getir(imza=""):
+    """{malzeme_id: alerjen adlari kumesi} -- Aylik Menu ile ayni kaynak (malzeme_alerjen)."""
+    sonuc = {}
+    for k in _sayfalayarak_getir(lambda: supabase.table("malzeme_alerjen").select("malzeme_id, alerjenler(ad)")):
+        ad = (k.get("alerjenler") or {}).get("ad")
+        if ad:
+            sonuc.setdefault(k["malzeme_id"], set()).add(ad)
+    return sonuc
 
 
 def _stok_getir():
@@ -814,6 +826,14 @@ if kayit:
             f"{min(_mevsim_disi.values())}-{max(_mevsim_disi.values())} tarif (toplam {kayit.get('tarif_sayisi', '?')} içinden) "
             "o günlerde önerilmedi."
         )
+    # 29 Aralik 2026 (Bahri): besin degerleri ve alerjenler ekranda, PDF'te ve e-postada (besin_ozet.py).
+    _menudeki = {t for g in sonuc["gunler"] for o in g["ogunler"].values() for t in o["tarifler"]}
+    _alerjen_by_malzeme = _alerjenler_getir(imza=_IMZA)
+    _bes_t, _bes_m, _ = _havuzu_kur(kayit.get("kendi_kullan", True))
+    _besin_detay = {
+        t["ad"]: dict(t, alerjenler=set().union(*(_alerjen_by_malzeme.get(m, set()) for m, _g in _bes_m.get(t["ad"], ()))))
+        for t in _bes_t if t["ad"] in _menudeki
+    }
     for gun, tarih in zip(sonuc["gunler"], kayit["tarihler"]):
         with st.container(border=True):
             st.markdown(f"**{tarih.strftime('%d.%m.%Y')} {_GUNLER[tarih.weekday()]}**")
@@ -823,8 +843,31 @@ if kayit:
                     st.markdown(f"*{ogun_adi}*")
                     for ad in o["tarifler"]:
                         st.markdown(f"- {ad}")
+                    _t = B.toplam(o["tarifler"], _besin_detay)
+                    if _t:
+                        st.caption(f"{B.temel_metin(_t)}  \nAlerjen: {B.alerjen_metni(_t)}")
                     if o["stoktan_yuzde"] is not None:
                         st.caption(f"Evdeki malzemeden karşılanan: %{o['stoktan_yuzde']:.0f}")
+
+    _gunluk_besin = B.gunluk(sonuc["gunler"], _besin_detay)
+    if any(_gunluk_besin):
+        st.caption("Öğün altındaki besin değerleri 1 kişi içindir. Gİ: glisemik indeks.")
+        with st.expander("Günlük besin değerleri (1 kişi)", expanded=False):
+            _anahtarlar = [a for a, *_ in TUM_BESIN_ALANLARI]
+            _satirlar = [
+                {"Gün": f"{t.strftime('%d.%m')} {_GUNLER[t.weekday()]}",
+                 **{BESIN_ETIKET[a]: B.sayi(b.get(a)) for a in _anahtarlar}}
+                for t, b in zip(kayit["tarihler"], _gunluk_besin) if b
+            ]
+            if len(_satirlar) > 1:
+                _ort = B.ortalama(_gunluk_besin)
+                _satirlar.append({"Gün": "Günlük ortalama", **{BESIN_ETIKET[a]: B.sayi(_ort.get(a)) for a in _anahtarlar}})
+            # Satirlar besin ogesi, sutunlar gun: 32 oge yana kaydirmadan okunur
+            st.dataframe(pd.DataFrame(_satirlar).set_index("Gün").T, width="stretch")
+            st.caption(
+                "Menüdeki öğünlerin toplamıdır; menüde olmayan öğünler dahil değildir. Verisi eksik malzemeler "
+                "toplamı olduğundan düşük gösterebilir; hiç verisi olmayan öğe \"-\" yazılır."
+            )
 
     # Elle duzenleme (14 Ekim 2026): bir gunun tariflerini kutuphaneden ya da kendi
     # tariflerinden degistir; stok, alisveris listesi ve rapor yeniden hesaplanir.
@@ -949,7 +992,7 @@ if kayit:
     # -----------------------------------------------------------------
     st.subheader("PDF")
     st.caption(
-        "Menü, alışveriş listesi (işaretleme kutularıyla), stok raporu ve menüdeki tariflerin "
+        "Menü, besin değerleri, alerjenler, alışveriş listesi (işaretleme kutularıyla), stok raporu ve menüdeki tariflerin "
         f"{kayit['porsiyon']} kişiye göre malzemeleri ve hazırlanışı tek PDF'te."
     )
     _pdf_anahtari = f"{kayit.get('surum', 0)}|{id(sonuc)}"
@@ -976,7 +1019,7 @@ if kayit:
                     _bayt = ev_menu_pdf.ev_menu_pdf_olustur(
                         _isletme_adi, kayit["tarihler"], sonuc, kayit["porsiyon"],
                         {m["id"]: m["ad"] for m in katalog}, _pdf_tarif_malz, _talimatlar,
-                        kayit["baslangic_stok"], kayit.get("temel_idler", set()),
+                        kayit["baslangic_stok"], kayit.get("temel_idler", set()), besin_detay=_besin_detay,
                     )
                 st.session_state["ev_menu_pdf"] = (_pdf_anahtari, _bayt)
                 st.rerun()
@@ -999,7 +1042,7 @@ if kayit:
     elif not _alici:
         st.caption("Hesabının e-posta adresi okunamadı; e-posta gönderilemiyor.")
     else:
-        st.caption(f"Menü ve alınması gerekenler listesi hesabının adresine ({_alici}) gönderilir.")
+        st.caption(f"Menü, besin değerleri, alerjenler ve alınması gerekenler listesi hesabının adresine ({_alici}) gönderilir.")
         if st.button("E-postama gönder", disabled=_ODEME_KILITLI):
             import time as _time
             _son = st.session_state.get("_ev_eposta_son", 0)
@@ -1018,6 +1061,10 @@ if kayit:
                     _isl_ad = ""
                 _konu, _html, _duz = eposta.ev_menu_epostasi(
                     _isl_ad, kayit["tarihler"], sonuc["gunler"], kayit["porsiyon"], _alinacaklar,
+                    detay=_besin_detay,
+                    evden=sorted((((malzeme_by_id.get(mid) or {}).get("ad", "?"), E.gram_yazisi(g))
+                                  for mid, g in sonuc["kullanilan"].items() if g > 0),
+                                 key=lambda r: E.tr_sirala_anahtari(r[0])),
                 )
                 try:
                     with st.spinner("E-posta gönderiliyor..."):
