@@ -13502,3 +13502,13 @@ simdi ayni kapsamli duzeltmeyle cozuldu.
 - Test: Bahri'nin e-postasindaki menu/liste ile gorunum (besin degerleri sahte), sayfanin tamami sahte veritabaniyla
   (menu, PDF, e-posta hatasiz). Gercek besin degerleriyle canlida gorulmedi.
 - ACIK: maliyet bu sayfada yok (karar Bahri'nin). Katalogda "ÜzÜM PEKMEZİ" adinda kucuk z var (duzeltme SQL'i yazilmadi).
+
+### 29 Aralik 2026 — Tarif kalitesi isine donus (Bahri: "bunlari cozmeye devam edelim")
+- Tarif sayisi: 29 Eylul sayiminda (185) 1000 kutuphane tarifi. Kopya temizliginde tarif SILINIP azaltilmadi, her kopya baska
+  bir yoresel tarifle DEGISTIRILDI (154 donusum + 41 yeniden adlandirma), bu yuzden sayi 1000 kalmis olmali; 197 ile
+  dogrulanacak.
+- Kalan 39 kopyadan bazilari kullanicinin menusune cikiyor (29 Aralik e-postasi: Karabük Usulü Etli Bulgur Pilavı, Elazığ
+  Usulü Etli Nohutlu Bulgur, Kaş Usulü Portakallı Zeytinyağlı Havuç, Kars Usulü Zeytinyağlı Pırasa).
+- Eski kopya olcutu besin imzasi BIREBIR ayni olanlardi; birkac grami farkli benzer tarifler hic taranmadi.
+- sql/197_teshis_tarif_tam_dokum.sql (salt okunur): tarif basina malzeme+gram, asamalar, talimat. Sonuc bekleniyor.
+- menumuhendisi@gmail.com 2 Adimli Dogrulama icin 5 Ocak 2027 10:00'a hatirlatma kuruldu.
